@@ -1,10 +1,10 @@
 import * as Tone from "tone";
-import { noteTimes } from "./notes";
+import { noteTimes, noteDurations, trackDuration } from "./notes";
 
-const NOTE_LENGTH = "8n";
 let sampler = null;
 let samplesLoaded = null;
 let onPlaybackEnd = null;
+const held = new Map(); // note -> "pending" (waiting for samples) | "sounding"
 
 // One shared piano for the whole app, so the samples are downloaded once.
 export function getPiano() {
@@ -28,39 +28,70 @@ async function ready() {
   await samplesLoaded;
 }
 
-export async function playNote(note) {
+// Key pressed: the note sounds until noteOff, like a real piano key.
+export async function noteOn(note) {
+  held.set(note, "pending");
   await ready();
-  getPiano().triggerAttackRelease(note, 1.2);
+  if (held.get(note) === "pending") {
+    getPiano().triggerAttack(note);
+    held.set(note, "sounding");
+  }
+}
+
+// Key released.
+export function noteOff(note) {
+  const state = held.get(note);
+  held.delete(note);
+  if (state === "sounding") {
+    getPiano().triggerRelease(note);
+  } else if (state === "pending") {
+    // Released before the samples finished loading: still play a short note.
+    ready().then(() => getPiano().triggerAttackRelease(note, 0.3));
+  }
+}
+
+// A single note of fixed length (used for keyboard activation of a focused key).
+export async function playNote(note, length = 0.6) {
+  await ready();
+  getPiano().triggerAttackRelease(note, length);
 }
 
 export function stopPlayback() {
   const transport = Tone.getTransport();
   transport.stop();
   transport.cancel(0);
-  if (sampler) sampler.releaseAll();
+  if (sampler) {
+    for (const note of held.keys()) sampler.triggerRelease(note);
+    held.clear();
+    sampler.releaseAll();
+  }
   const callback = onPlaybackEnd;
   onPlaybackEnd = null;
   callback?.();
 }
 
-// Plays a recorded track. onNote(index) fires in sync with each note.
-export async function playTrack(track, { onNote, onEnd } = {}) {
+// Plays a recorded track with its real timing and note lengths.
+// onNote(index) fires in sync with each note; onNoteEnd(index) when it is released.
+export async function playTrack(track, { onNote, onNoteEnd, onEnd } = {}) {
   const notes = track?.notes ?? [];
   if (!notes.length) return;
   await ready();
   stopPlayback();
 
   const times = noteTimes(track);
+  const durations = noteDurations(track);
   const transport = Tone.getTransport();
   const draw = Tone.getDraw();
 
   notes.forEach((note, i) => {
     transport.schedule((time) => {
-      getPiano().triggerAttackRelease(note, NOTE_LENGTH, time);
+      getPiano().triggerAttackRelease(note, durations[i], time);
       draw.schedule(() => onNote?.(i), time);
+      draw.schedule(() => onNoteEnd?.(i), time + durations[i]);
     }, times[i]);
   });
-  transport.schedule((time) => draw.schedule(stopPlayback, time), times[times.length - 1] + 0.6);
+  // Let the last note's natural release ring out before finishing.
+  transport.schedule((time) => draw.schedule(stopPlayback, time), trackDuration(track) + 0.8);
 
   onPlaybackEnd = onEnd;
   transport.position = 0;

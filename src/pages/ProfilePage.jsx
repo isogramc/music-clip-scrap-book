@@ -9,8 +9,8 @@ import Piano from "../components/Piano";
 import { PlusIcon, RecordIcon, StopIcon, TrophyIcon, VideoIcon } from "../components/Icons";
 import api, { errorMessage } from "../services/api";
 import { useAuth } from "../context/auth.context";
-import { getPiano, playNote } from "../music/piano";
-import { dailyChallenge, matchesSolution, playbackPosition, MAX_GAP, DEFAULT_GAP } from "../music/notes";
+import { getPiano, noteOn, noteOff } from "../music/piano";
+import { dailyChallenge, matchesSolution, playbackPosition, trackDuration, MAX_GAP } from "../music/notes";
 
 const greeting = () => {
   const hour = new Date().getHours();
@@ -29,14 +29,16 @@ function ProfilePage() {
   const [showTutorials, setShowTutorials] = useState(false);
 
   const [recording, setRecording] = useState(false);
-  const [notes, setNotes] = useState([]);
-  const [times, setTimes] = useState([]);
+  const [notes, setNotes] = useState([]); // note names, for display
   const [instructions, setInstructions] = useState("");
   const [isChallenge, setIsChallenge] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState(null); // { type, text }
   const [savedTrack, setSavedTrack] = useState(null);
-  const lastNoteAt = useRef(null);
+  // The take being recorded: one event per note, plus the recording clock.
+  const take = useRef(null);
+  const newTake = () => ({ events: [], start: null, removed: 0, lastRelease: null, open: new Map() });
+  const nowSeconds = () => performance.now() / 1000;
 
   const loadProjects = useCallback(async () => {
     try {
@@ -59,22 +61,40 @@ function ProfilePage() {
   const selectedSong = projects?.find((p) => String(p.id) === String(selectedProject));
 
   const resetRecording = () => {
+    take.current = newTake();
     setNotes([]);
-    setTimes([]);
     setInstructions("");
     setIsChallenge(false);
-    lastNoteAt.current = null;
   };
 
-  const handlePlay = (note) => {
-    playNote(note);
+  // Key pressed: record when the note starts.
+  const handleNoteOn = (note) => {
+    noteOn(note);
     if (!recording) return;
-    // Keep the rhythm you played, but shorten long pauses.
-    const now = performance.now() / 1000;
-    const gap = lastNoteAt.current === null ? 0 : Math.min(now - lastNoteAt.current, MAX_GAP);
-    lastNoteAt.current = now;
-    setTimes((t) => [...t, t.length ? t[t.length - 1] + gap : 0]);
-    setNotes((n) => [...n, note]);
+    const t = take.current;
+    const now = nowSeconds();
+    if (t.start === null) {
+      t.start = now;
+    } else if (t.open.size === 0 && t.lastRelease !== null) {
+      // Shorten long silences, but never the notes themselves.
+      const silence = now - t.lastRelease;
+      if (silence > MAX_GAP) t.removed += silence - MAX_GAP;
+    }
+    t.open.set(note, t.events.length);
+    t.events.push({ note, time: now - t.start - t.removed, pressedAt: now, duration: null });
+    setNotes(t.events.map((e) => e.note));
+  };
+
+  // Key released: record how long the note was held.
+  const handleNoteOff = (note) => {
+    noteOff(note);
+    const t = take.current;
+    if (!recording || !t?.open.has(note)) return;
+    const now = nowSeconds();
+    const event = t.events[t.open.get(note)];
+    event.duration = now - event.pressedAt;
+    t.open.delete(note);
+    if (t.open.size === 0) t.lastRelease = now;
   };
 
   const toggleRecording = () => {
@@ -89,24 +109,29 @@ function ProfilePage() {
   };
 
   const save = async () => {
-    if (!notes.length) {
+    const events = take.current?.events ?? [];
+    if (!events.length) {
       setSaveMessage({ type: "info", text: "Play a few notes first." });
       return;
     }
+    const now = nowSeconds();
+    const round = (x) => Math.round(x * 1000) / 1000;
+    const notes = events.map((e) => e.note);
     const solved = isChallenge && matchesSolution(notes, challenge.solution);
-    const roundedTimes = times.map((t) => Math.round(t * 1000) / 1000);
     const track = {
       songId: Number(selectedProject),
       instructions: instructions.trim() || (isChallenge ? "Daily challenge" : "Untitled track"),
       notes,
-      times: roundedTimes,
+      times: events.map((e) => round(e.time)),
+      // Keys still held when Save is pressed count as released now.
+      durations: events.map((e) => round(e.duration ?? now - e.pressedAt)),
       notesPositions: notes.map(playbackPosition),
-      duration: roundedTimes[roundedTimes.length - 1] + DEFAULT_GAP,
       isChallenge,
       challengeGame: isChallenge ? challenge.date : null,
       solutionCg: isChallenge ? challenge.solution : [],
       solved,
     };
+    track.duration = round(trackDuration(track));
 
     setSaving(true);
     setSaveMessage(null);
@@ -220,7 +245,7 @@ function ProfilePage() {
               </div>
             </div>
 
-            <Piano onPlay={handlePlay} />
+            <Piano onNoteOn={handleNoteOn} onNoteOff={handleNoteOff} />
 
             {recording && (
               <div className="recorder recorded-section">

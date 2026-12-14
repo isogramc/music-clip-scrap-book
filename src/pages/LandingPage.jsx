@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 import ProjectsList from "../components/ProjectsList";
 import Piano from "../components/Piano";
-import { playNote } from "../music/piano";
 import { MusicIcon, RecordIcon, TrophyIcon } from "../components/Icons";
 import "./styles/LandingPage.css";
 
@@ -32,7 +31,7 @@ function LandingPage({ onLogin }) {
             <span className="badge badge-ribbon">Try it</span>
             <span className="small muted">Click a key, or press Z X C V on your keyboard</span>
           </div>
-          <Piano onPlay={playNote} showHints={false} />
+          <Piano showHints={false} />
         </div>
       </section>
 

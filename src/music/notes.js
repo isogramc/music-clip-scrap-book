@@ -35,12 +35,35 @@ export function playbackPosition(note) {
 
 // ---------- Timing ----------
 export const DEFAULT_GAP = 0.5; // seconds between notes for tracks recorded before timing was saved
-export const MAX_GAP = 2; // long pauses while recording are shortened to this
+export const MAX_GAP = 2; // silences longer than this are shortened while recording
+const MIN_LENGTH = 0.08;
+const MAX_LENGTH = 8;
+const LAST_NOTE_LENGTH = 1; // for old tracks: how long the final note rings
+
+const clampLength = (s) => Math.min(Math.max(s, MIN_LENGTH), MAX_LENGTH);
 
 export function noteTimes(track) {
   const notes = track?.notes ?? [];
   if (Array.isArray(track?.times) && track.times.length === notes.length) return track.times;
   return notes.map((_, i) => i * DEFAULT_GAP);
+}
+
+// How long each note was held. Tracks recorded before hold lengths were saved
+// let each note ring until the next one starts (legato), like a pianist would.
+export function noteDurations(track) {
+  const notes = track?.notes ?? [];
+  if (Array.isArray(track?.durations) && track.durations.length === notes.length) {
+    return track.durations.map(clampLength);
+  }
+  const times = noteTimes(track);
+  return times.map((t, i) => (i < times.length - 1 ? clampLength(times[i + 1] - t) : LAST_NOTE_LENGTH));
+}
+
+// Seconds from the first note starting to the last note ending.
+export function trackDuration(track) {
+  const times = noteTimes(track);
+  const durations = noteDurations(track);
+  return times.reduce((end, t, i) => Math.max(end, t + durations[i]), 0);
 }
 
 // ---------- Daily challenge ----------

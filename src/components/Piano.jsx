@@ -1,24 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NOTE_FOR_CODE } from "../music/notes";
+import { noteOn as defaultNoteOn, noteOff as defaultNoteOff } from "../music/piano";
 import PianoKeys from "./PianoKeys";
 
 const isTyping = (target) =>
   target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-// Playable piano: click the keys or use the computer keyboard.
-function Piano({ onPlay, showHints = true }) {
-  const [pressed, setPressed] = useState(null);
+// Playable piano: hold keys with the mouse, touch or computer keyboard.
+// onNoteOn / onNoteOff are called on press and release (defaults just make sound).
+function Piano({ onNoteOn = defaultNoteOn, onNoteOff = defaultNoteOff, litMidi, showHints = true, label }) {
+  const [held, setHeld] = useState(() => new Set());
+  const heldRef = useRef(held);
+  heldRef.current = held;
 
-  const press = (note) => {
-    onPlay(note);
-    setPressed(note);
+  const down = (note) => {
+    if (heldRef.current.has(note)) return;
+    setHeld((h) => new Set(h).add(note));
+    onNoteOn(note);
   };
-
-  useEffect(() => {
-    if (!pressed) return;
-    const timer = setTimeout(() => setPressed(null), 180);
-    return () => clearTimeout(timer);
-  }, [pressed]);
+  const up = (note) => {
+    if (!heldRef.current.has(note)) return;
+    setHeld((h) => {
+      const next = new Set(h);
+      next.delete(note);
+      return next;
+    });
+    onNoteOff(note);
+  };
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -26,16 +34,27 @@ function Piano({ onPlay, showHints = true }) {
       const note = NOTE_FOR_CODE[e.code];
       if (note) {
         e.preventDefault();
-        press(note);
+        down(note);
       }
     };
+    const onKeyUp = (e) => {
+      const note = NOTE_FOR_CODE[e.code];
+      if (note) up(note);
+    };
+    const releaseAll = () => heldRef.current.forEach(up);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", releaseAll);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseAll);
+    };
   });
 
   return (
     <div className="piano-scroll">
-      <PianoKeys onKey={press} pressed={pressed} showHints={showHints} />
+      <PianoKeys onNoteOn={down} onNoteOff={up} heldNotes={held} litMidi={litMidi} showHints={showHints} label={label} />
     </div>
   );
 }

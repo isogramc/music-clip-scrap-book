@@ -1,4 +1,4 @@
-import { noteTimes, DEFAULT_GAP } from "./notes";
+import { trackDuration } from "./notes";
 
 export const trackTitle = (track) => {
   if (track.isChallenge) return `Daily challenge${track.challengeGame ? ` · ${track.challengeGame}` : ""}`;
@@ -6,8 +6,4 @@ export const trackTitle = (track) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-export const trackLength = (track) => {
-  const times = noteTimes(track);
-  const seconds = Math.round((times[times.length - 1] ?? 0) + DEFAULT_GAP);
-  return `${track.notes.length} notes · ${seconds}s`;
-};
+export const trackLength = (track) => `${track.notes.length} notes · ${Math.max(1, Math.round(trackDuration(track)))}s`;

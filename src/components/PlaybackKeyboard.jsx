@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Note } from 'tonal'
-import { playNote, playTrack, stopPlayback } from '../music/piano'
-import PianoKeys from './PianoKeys'
+import { playTrack, stopPlayback } from '../music/piano'
+import Piano from './Piano'
 import { trackTitle } from '../music/tracks'
 import { PlayIcon, StopIcon } from './Icons'
 
@@ -17,7 +17,12 @@ function PlaybackKeyboard({ track }) {
     if (!track?.notes?.length) return;
     setPlaying(true);
     await playTrack(track, {
-      onNote: (i) => setLit(new Set([Note.midi(track.notes[i])])),
+      onNote: (i) => setLit((l) => new Set(l).add(Note.midi(track.notes[i]))),
+      onNoteEnd: (i) => setLit((l) => {
+        const next = new Set(l);
+        next.delete(Note.midi(track.notes[i]));
+        return next;
+      }),
       onEnd: () => {
         setPlaying(false);
         setTimeout(() => setLit(null), 500);
@@ -40,9 +45,7 @@ function PlaybackKeyboard({ track }) {
           <button className="btn btn-primary btn-play-playalong" onClick={handlePlay} disabled={!track?.notes?.length} aria-label="Play"><PlayIcon width={16} height={16} /> Play</button>
         )}
       </div>
-      <div className="piano-scroll">
-        <PianoKeys onKey={playNote} litMidi={lit} label="Play-along keyboard" />
-      </div>
+      <Piano litMidi={lit} showHints={false} label="Play-along keyboard" />
     </section>
   );
 }
