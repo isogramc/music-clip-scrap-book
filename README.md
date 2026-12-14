@@ -1,4 +1,4 @@
-# Music clip scrapbook/Piano tutor
+# Piano Diary (formerly Music clip scrapbook / Piano Tutor)
 
 :: category - hobby; personal project management; learn a new skill app; work on music theory, learn music theory, brush up on music theory ::
 

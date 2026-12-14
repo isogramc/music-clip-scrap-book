@@ -1,105 +1,61 @@
-import { useContext, useEffect, useState } from "react"
-import { Link } from 'react-router'
-import { useNavigate, Navigate } from "react-router-dom";
-import axios from 'axios';
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { useAuth } from "../context/auth.context";
+import { errorMessage } from "../services/api";
+import { CloseIcon } from "./Icons";
+import mark from "../assets/logo-mark.svg";
 
-function Login({ setShowLogin, setLoggedInFunct }){
+function Login({ setShowLogin }) {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const navigate = useNavigate();
 
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
-    const [aUser, setAUser] = useState(null);
-    const navigate = useNavigate();
+  const close = () => setShowLogin(false);
 
-    const remote = `${import.meta.env.VITE_APP_API_URL}/users`;
-
-    const setTokens = (data) => {
-       setLoggedInFunct(data);
-       localStorage.setItem("tokens", JSON.stringify(data));
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await login(email, password);
+      close();
+      navigate("/profile");
+    } catch (err) {
+      setError(errorMessage(err, "Login failed. Please try again."));
+    } finally {
+      setSubmitting(false);
     }
+  };
 
-  function stringToHex(str) {
-      let hex = '';
-      for (let i = 0; i < str.length; i++) {
-          const charCode = str.charCodeAt(i);
-          const hexValue = charCode.toString(16);
-          hex += hexValue.padStart(2, '0');
-      }
-      return hex;
-  }
-
-    const handleClose = () => {
-      console.log('close');
-      setShowLogin(false);
-    }
-  
-    const handleLogin = async (e) => {
-      e.preventDefault();
-      setError("");
-      
-      
-       try {
-        //const hashDigest = stringToHex(password + "1994ilovechocolate");
-        const response = await axios.get(remote);
-
-        console.log(response);
-        console.log("done=>", email, password);
-
-        const user = response.data.find(
-          (u) => u.email === email && u.password == password
-        )
-          //setAUser(user);
-
-          if (user) {
-            console.log(user);
-            setTokens(user);
-            navigate("/profile");
-            handleClose();
-          }
- 
-      } catch (err) {
-        setError("Login failed. Please try again.");
-      }
-    };
-  
-    const closeLoginPopup = () => {
-      handleClose();
-      setEmail("");
-      setPassword("");
-      setError("");
-    };
-
-
-    return(
-        <>
-            <div className="login-popup-overlay" onClick={handleClose}>
-              <div className="login-popup" onClick={(e) => e.stopPropagation()}>
-                <div className="btn-close-pop"><button className="close-button" onClick={closeLoginPopup}>X</button></div>
-                <h1>Login</h1>
-                <form onSubmit={handleLogin} className="login-form">
-                  <input
-                    type="email"
-                    placeholder="Enter Email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                  <input
-                    type="password"
-                    placeholder="Enter Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                  <button type="submit">Login</button>
-                </form>
-                {error && <p className="error-message">{error}</p>}
-                <div className="signup-option">
-                  Don't have an account? <Link to="/signup"><p onClick={handleClose}>Sign up here</p></Link>
-                </div>
-              </div>
-            </div>
-          </>
-    )
+  return (
+    <div className="modal-overlay" onClick={close}>
+      <div className="modal login-popup" role="dialog" aria-modal="true" aria-labelledby="login-title" onClick={(e) => e.stopPropagation()}>
+        <button className="icon-btn modal-close close-button" onClick={close} aria-label="Close"><CloseIcon /></button>
+        <img src={mark} alt="" className="brand-mark" width={44} height={44} />
+        <h2 id="login-title">Welcome back</h2>
+        <p>Log in to pick up where you left off.</p>
+        <form onSubmit={handleLogin} className="auth-form login-form">
+          <div className="field">
+            <label htmlFor="login-email">Email</label>
+            <input id="login-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus />
+          </div>
+          <div className="field">
+            <label htmlFor="login-password">Password</label>
+            <input id="login-password" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+          </div>
+          {error && <p className="alert error-message">{error}</p>}
+          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
+            {submitting ? "Logging in…" : "Log in"}
+          </button>
+        </form>
+        <p className="modal-footer">
+          New to Piano Diary? <Link to="/signup" onClick={close}>Create an account</Link>
+        </p>
+      </div>
+    </div>
+  );
 }
-export default Login
+export default Login;

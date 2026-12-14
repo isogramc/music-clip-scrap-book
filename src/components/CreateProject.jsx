@@ -1,75 +1,60 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import { useState } from "react";
+import api, { errorMessage } from "../services/api";
+import { CloseIcon } from "./Icons";
 
-function CreateProject({userId, callback}){
-    const navigate = useNavigate();
-    //const { userId } = props;
-    const [formData, setFormData] = useState({
-        title: "",
-        description: "",
-        image: "",
-        duration: 0,
-        genre: ""
-    });
+const EMPTY = { title: "", description: "", image: "", genre: "" };
 
-     // this is the link to the LIVE SERVER
-     const remote = `${import.meta.env.VITE_APP_API_URL}/songs`;
+// "New song" dialog.
+function CreateProject({ onCreated, onClose }) {
+  const [formData, setFormData] = useState(EMPTY);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-     const create = (e) => {
-        e.preventDefault();
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
-        const dataObj = {
-            ...formData,
-            userId: userId,
-        }
-
-        makePost(dataObj).then((res)=>{
-            callback();
-        });
-
-        setFormData({
-            title: "",
-            description: "",
-            image: "",
-            duration: 0,
-            genre: ""
-        });
-        
+  const create = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await api.post("/songs", formData); // the server adds your user id
+      setFormData(EMPTY);
+      onCreated();
+    } catch (err) {
+      setError(errorMessage(err, "Couldn't create the song."));
+    } finally {
+      setSaving(false);
     }
+  };
 
-
-    const makePost = async (data) => {
-        await axios.post(remote, data).then(function (response) {
-            console.log(response);
-        }).catch(function (error) {
-            console.log(error);
-        });
-    }
-
-
-    const handleChange = (e) => {
-        let name = e.target.name;
-        let value = e.target.value;
-        setFormData({
-            ...formData,
-            [name]: value
-        });
-    }
-
-    return (
-        <form onSubmit={create} className="create-form">
-            <label htmlFor="title" className="cp-label">Title</label>
-            <input name="title" type="text" value={formData.title} onChange={handleChange} className="cp-input"/>
-            <label htmlFor="description" className="cp-label">Description</label>
-            <input name="description" type="text" value={formData.description} onChange={handleChange} className="cp-input"/>
-            {/* "image": "https://hdqwalls.com/wallpapers/sunset-beach-cp.jpg" */}
-            <label htmlFor="image" className="cp-label">Image</label>
-            <input name="image" type="text" value={formData.image} onChange={handleChange} className="cp-input"/>
-            <label htmlFor="genre" className="cp-label">Genre</label>
-            <input name="genre" type="text" value={formData.genre} onChange={handleChange} className="cp-input"/>
-            <input type="submit" value="Create"/>
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="new-song-title" onClick={(e) => e.stopPropagation()}>
+        <button className="icon-btn modal-close" onClick={onClose} aria-label="Close"><CloseIcon /></button>
+        <h2 id="new-song-title">New song</h2>
+        <p>A song is a folder for the tracks you record while learning it.</p>
+        <form onSubmit={create} className="auth-form create-form">
+          <div className="field">
+            <label htmlFor="cp-title">Title</label>
+            <input id="cp-title" name="title" className="input" value={formData.title} onChange={handleChange} required autoFocus />
+          </div>
+          <div className="field">
+            <label htmlFor="cp-description">Description <span className="muted">(optional)</span></label>
+            <input id="cp-description" name="description" className="input" value={formData.description} onChange={handleChange} />
+          </div>
+          <div className="field">
+            <label htmlFor="cp-genre">Genre <span className="muted">(optional)</span></label>
+            <input id="cp-genre" name="genre" className="input" value={formData.genre} onChange={handleChange} placeholder="e.g. classical, pop" />
+          </div>
+          <div className="field">
+            <label htmlFor="cp-image">Cover image link <span className="muted">(optional)</span></label>
+            <input id="cp-image" name="image" type="url" className="input" value={formData.image} onChange={handleChange} placeholder="https://…" />
+          </div>
+          {error && <p className="alert error-message">{error}</p>}
+          <button type="submit" className="btn btn-primary btn-lg" disabled={saving}>{saving ? "Creating…" : "Create song"}</button>
         </form>
-    )
+      </div>
+    </div>
+  );
 }
-export default CreateProject
+export default CreateProject;

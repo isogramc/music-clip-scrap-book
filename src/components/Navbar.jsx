@@ -1,56 +1,36 @@
-import { useState, useContext } from "react"
 import { Link } from "react-router";
-import LoginContext from "../context/LoginContext";
+import { useAuth } from "../context/auth.context";
+import Logo from "./Logo";
+import FallbackImage from "./FallbackImage";
+import defaultAvatar from "../assets/default-avatar.svg";
 
-function Navbar({logOut, setShowLogin}){
+function Navbar({ logOut, setShowLogin }) {
+  const { user } = useAuth();
 
-  const user = useContext(LoginContext);
-  //console.log(JSON.stringify(user));
-
-    const handleShowLogin = () => {
-        setShowLogin(true);
-    }
-
-    const handleLogout = () => {
-        logOut(user);
-    }
-
-     if(user.id===""){
-      return (
-          <nav className="navbar">
-          <Link to="/"><div className="logo"></div></Link>
-          <div className="nav-links">
-            <button onClick={handleShowLogin} className="login-btn">
-              Login
-            </button>
-          </div>
-        </nav> )
-      }
-
-    if(user.id>=0){
-      return <nav className="top-nav">
-      <div className="profile-section">
-        <div className="profile-circle">
-          {user.image && <img src={user.image}
-            alt="User profile image"
-            style={{ width: "50px", height: "50px", borderRadius: "50%" }}/> }
-        </div>
-        <div className="welcome-message">
-          <p>Welcome<br/> {user.fullName}</p>
+  return (
+    <header className="site-nav">
+      <div className="site-nav-inner">
+        <Link to={user ? "/profile" : "/"} className="brand-link" aria-label="Piano Diary home">
+          <Logo size={34} />
+        </Link>
+        <div className="nav-actions">
+          {user ? (
+            <>
+              <div className="nav-user">
+                <FallbackImage src={user.image} fallback={defaultAvatar} className="avatar" />
+                <span className="nav-user-name">{user.fullName || "Pianist"}</span>
+              </div>
+              <button className="btn btn-ghost" onClick={logOut}>Log out</button>
+            </>
+          ) : (
+            <>
+              <button className="btn btn-ghost login-btn" onClick={() => setShowLogin(true)}>Log in</button>
+              <Link to="/signup" className="btn btn-primary">Sign up</Link>
+            </>
+          )}
         </div>
       </div>
-
-      {/* Center: Logo */}
-
-      <div className="logo"></div>
-     
-
-      {/* Right: Welcome message */}
-      
-      <button onClick={handleLogout}>Logout</button>
-    </nav>
-    }
-
-
+    </header>
+  );
 }
-export default Navbar
+export default Navbar;

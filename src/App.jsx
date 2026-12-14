@@ -1,59 +1,52 @@
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Routes, Route, Navigate, useNavigate } from 'react-router';
 import LandingPage from './pages/LandingPage';
 import ProfilePage from './pages/ProfilePage';
 import SignUpPage from './pages/SignUpPage';
 import ProfilePageKeys from './pages/ProfilePageKeys';
-import Login from './components/Login'
+import Login from './components/Login';
 import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/TeamPage';
-import './App.css'
-import './styles/global.css';
+import './App.css';
 import Footer from './components/Footer';
 import Navbar from './components/Navbar';
-import LoginContext from './context/LoginContext';
+import { useAuth } from './context/auth.context';
+
+// Sends logged-out visitors to the home page and opens the login popup.
+function RequireAuth({ children, onMissing }) {
+  const { isLoggedIn } = useAuth();
+  useEffect(() => {
+    if (!isLoggedIn) onMissing(true);
+  }, [isLoggedIn, onMissing]);
+  return isLoggedIn ? children : <Navigate to="/" replace />;
+}
 
 function App() {
-
-  const [user, setUser] = useState({id: "", fullName: "", image: ""});
+  const { isLoggedIn, logout } = useAuth();
   const [showLogin, setShowLogin] = useState(false);
-  const [loggedIn, setLoggedIn] = useState(false);
   const navigate = useNavigate();
 
-  const logout = () => {
-      setUser({id: "", fullName: "", image: ""});
-      setLoggedIn(false);
-      navigate("/");
-  }
-
-  const setLoggedInFunct = (userLog) => {
-    console.log(userLog);
-    setLoggedIn(true);
-    setUser(userLog);
-  }
+  const handleLogout = () => {
+    logout();
+    navigate("/");
+  };
 
   return (
     <>
-    <LoginContext.Provider value={{...user, loggedIn}}>
-      <Navbar logOut={logout} setShowLogin={setShowLogin}/>
-      {showLogin && <Login setShowLogin={setShowLogin} setLoggedInFunct={setLoggedInFunct}/>}      
-        <Routes>
-          <Route exact path="/" element={<LandingPage />} />
-          <Route 
-            path="/profile" 
-            element={<ProfilePage setShowLogin={setShowLogin}/>}
-          />
-          <Route 
-            exact path="/edit/:songId" 
-            element={<ProfilePageKeys setShowLogin={setShowLogin}/> }
-          />
-          <Route path="/signup" element={<SignUpPage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-       {!loggedIn && <Footer/>}
-      </LoginContext.Provider>
+      <Navbar logOut={handleLogout} setShowLogin={setShowLogin} />
+      {showLogin && <Login setShowLogin={setShowLogin} />}
+      <main className="app-main">
+      <Routes>
+        <Route path="/" element={isLoggedIn ? <Navigate to="/profile" replace /> : <LandingPage onLogin={() => setShowLogin(true)} />} />
+        <Route path="/profile" element={<RequireAuth onMissing={setShowLogin}><ProfilePage /></RequireAuth>} />
+        <Route path="/edit/:songId" element={<RequireAuth onMissing={setShowLogin}><ProfilePageKeys /></RequireAuth>} />
+        <Route path="/signup" element={<SignUpPage onLogin={() => setShowLogin(true)} />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      </main>
+      <Footer />
     </>
   );
 }

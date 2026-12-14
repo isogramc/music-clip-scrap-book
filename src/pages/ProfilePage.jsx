@@ -1,415 +1,287 @@
-import React, { useEffect, useState, useRef } from "react";
-import { Link, useNavigate } from "react-router";
-import Soundfont from "soundfont-player";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./styles/ProfilePage.css";
 import CreateProject from "../components/CreateProject";
-import ProjectCardAI from './../components/ProjectCardAI'
+import SongRow from "../components/SongRow";
 import ProjectsSelect from "../components/ProjectsSelect";
 import Playback from "../components/Playback";
 import VideoTuts from "../components/VideoTuts";
-import axios from "axios";
-import { useContext } from "react";
-import LoginContext from "../context/LoginContext";
+import Piano from "../components/Piano";
+import { PlusIcon, RecordIcon, StopIcon, TrophyIcon, VideoIcon } from "../components/Icons";
+import api, { errorMessage } from "../services/api";
+import { useAuth } from "../context/auth.context";
+import { getPiano, playNote } from "../music/piano";
+import { dailyChallenge, matchesSolution, playbackPosition, MAX_GAP, DEFAULT_GAP } from "../music/notes";
 
-const notes = [
-  { note: "C3", isBlack: false },
-  { note: "C#3", isBlack: true },
-  { note: "D3", isBlack: false },
-  { note: "D#3", isBlack: true },
-  { note: "E3", isBlack: false },
-  { note: "F3", isBlack: false },
-  { note: "F#3", isBlack: true },
-  { note: "G3", isBlack: false },
-  { note: "G#3", isBlack: true },
-  { note: "A3", isBlack: false },
-  { note: "A#3", isBlack: true },
-  { note: "B3", isBlack: false },
-  { note: "C4", isBlack: false },
-  { note: "C#4", isBlack: true },
-  { note: "D4", isBlack: false },
-  { note: "D#4", isBlack: true },
-  { note: "E4", isBlack: false },
-  { note: "F4", isBlack: false },
-  { note: "F#4", isBlack: true },
-  { note: "G4", isBlack: false },
-  { note: "G#4", isBlack: true },
-  { note: "A4", isBlack: false },
-  { note: "A#4", isBlack: true },
-  { note: "B4", isBlack: false },
-];
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+};
 
-var arr = [];
+function ProfilePage() {
+  const { user } = useAuth();
+  const challenge = useMemo(() => dailyChallenge(), []);
+  const firstName = (user.fullName || "").trim().split(/\s+/)[0];
 
-function ProfilePage({setShowLogin}) {
-
-  const user = useContext(LoginContext);
-
-  // this is the link to the LIVE SERVER
-  const remoteUsers = `${import.meta.env.VITE_APP_API_URL}/users`;
-  const remoteTracks = `${import.meta.env.VITE_APP_API_URL}/tracks`;
-  // this is the link to songs
-  const remote = `${import.meta.env.VITE_APP_API_URL}/songs`;
-
-  const [showCreate, setShowCreate] = useState(false);
-  const [showRecord, setShowRecord] = useState(false);
-  const [player, setPlayer] = useState(null);
-  const [audio, setAudio] = useState(false);
-  const [track, setTrack] = useState(null);
-  const [song, setSong] = useState([]);
-  const [currentUserId, setCurrentUserId] = useState(null);
-  const [notesText, setNotesText] = useState("");
-  const [notesPositions, setNotesPositions] = useState([]);
+  const [projects, setProjects] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [selectedProject, setSelectedProject] = useState("");
-  const [showPlayback, setShowPlayback] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
   const [showTutorials, setShowTutorials] = useState(false);
-  const [showProjects, setShowProjects] = useState(true);
-  const [dateToday, setDateToday] = useState("");
-  const [solvedC, setSolvedC] = useState(false);
-  const [challenge, setChallenge] = useState(false);
-  const navigate = useNavigate();
-  const [projects, setProjects] = useState([]);
- 
+
+  const [recording, setRecording] = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [times, setTimes] = useState([]);
+  const [instructions, setInstructions] = useState("");
+  const [isChallenge, setIsChallenge] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState(null); // { type, text }
+  const [savedTrack, setSavedTrack] = useState(null);
+  const lastNoteAt = useRef(null);
+
+  const loadProjects = useCallback(async () => {
+    try {
+      const { data } = await api.get("/songs", { params: { userId: user.id } });
+      setProjects(data);
+      setLoadError("");
+      // Pre-select the first song so Record works straight away.
+      setSelectedProject((current) => current || (data[0] ? String(data[0].id) : ""));
+    } catch (err) {
+      setLoadError(errorMessage(err, "Couldn't load your songs."));
+      setProjects((current) => current ?? []);
+    }
+  }, [user.id]);
+
   useEffect(() => {
-    if(!user.loggedIn){
-      navigate("/");
-      setShowLogin(true);
-    }
-    
-    let dt = new Date(Date.now());
-    let formatDt = dt.toLocaleDateString();
-    setDateToday(formatDt);
-    setCurrentUserId(user.id);
+    loadProjects();
+    getPiano(); // start downloading piano samples early
+  }, [loadProjects]);
 
-    getProjectsWithParams().then(function (result) {
-      console.log(result.data);
-      setProjects(result.data);
-    })
-  }, []);
+  const selectedSong = projects?.find((p) => String(p.id) === String(selectedProject));
 
-  useEffect(() => {
-    Soundfont.instrument(new AudioContext(), "acoustic_grand_piano").then(
-      (instrument) => {
-        setPlayer(instrument);
-      }
-    );
-  }, []);
-
-  const addNewTrackToProject = async (trackData) => {
-    //console.log(trackData);
-    return await axios
-      .post(remoteTracks, trackData)
-      .then(function (response) {
-        console.log(response);
-      })
-      .catch(function (error) {
-        console.log(error);
-      });
+  const resetRecording = () => {
+    setNotes([]);
+    setTimes([]);
+    setInstructions("");
+    setIsChallenge(false);
+    lastNoteAt.current = null;
   };
 
-  const playNote = (note) => {
-    if (player) {
-      player.play(note);
-      if (showRecord) {
-        setNotesText([...notesText, note]);
-        getPositionForPlayback(note);
-      }
-    }
+  const handlePlay = (note) => {
+    playNote(note);
+    if (!recording) return;
+    // Keep the rhythm you played, but shorten long pauses.
+    const now = performance.now() / 1000;
+    const gap = lastNoteAt.current === null ? 0 : Math.min(now - lastNoteAt.current, MAX_GAP);
+    lastNoteAt.current = now;
+    setTimes((t) => [...t, t.length ? t[t.length - 1] + gap : 0]);
+    setNotes((n) => [...n, note]);
   };
 
-  const handleRecord = () => {
-    setShowRecord(!showRecord);
+  const toggleRecording = () => {
+    if (recording) {
+      setRecording(false);
+      return;
+    }
+    resetRecording();
+    setSaveMessage(null);
+    setSavedTrack(null);
+    setRecording(true);
   };
 
-  const handlePlay = () => {
-    setAudio(!audio);
-  };
-  const createProject = () => {
-    setShowCreate(!showCreate);
-  };
-
-  function getPositionForPlayback(note) {
-    // this depends on the keyboard the user uses to playback songs
-    // this has to remain dynamic because of mobile view
-    // for the demo we use C3
-    //console.log(note);
-    const position = 3;
-    let index,
-      notePos = note.charAt(note.length - 1);
-    const useMobileLayout = [
-      "C#" + position,
-      "Eb" + position,
-      "F#" + position,
-      "G#" + position,
-      "Bb" + position,
-      "C#" + (position + 1),
-      "Eb" + (position + 1),
-      "F#" + (position + 1),
-      "G#" + (position + 1),
-      "Bb" + (position + 1),
-      "C" + position,
-      "D" + position,
-      "E" + position,
-      "F" + position,
-      "G" + position,
-      "A" + position,
-      "B" + position,
-      "C" + (position + 1),
-      "D" + (position + 1),
-      "E" + (position + 1),
-      "F" + (position + 1),
-      "G" + (position + 1),
-      "A" + (position + 1),
-      "B" + (position + 1),
-    ];
-    //for (let i=0; i<tune.length; i++){
-    let replace = "";
-    if (note.includes("D#")) {
-      replace = "Eb" + notePos;
+  const save = async () => {
+    if (!notes.length) {
+      setSaveMessage({ type: "info", text: "Play a few notes first." });
+      return;
     }
-    if (note.includes("A#")) {
-      replace = "Bb" + notePos;
-    }
-    //console.log(replace);
-
-    if (replace.length > 0) {
-      for (let i = 0; i < useMobileLayout.length; i++) {
-        const element = useMobileLayout[i];
-        if (element == replace) {
-          index = i;
-          arr.push(index);
-        }
-      }
-    } else {
-      for (let i = 0; i < useMobileLayout.length; i++) {
-        const element = useMobileLayout[i];
-        if (element == note) {
-          index = i;
-          arr.push(index);
-        }
-      }
-    }
-
-    //console.log(arr);
-    setNotesPositions(arr);
-  }
-
-  const save = () => {
-    console.log("track added to -> ", selectedProject, notesPositions, notesText);
-    console.log("challenge -> ", challenge);
-    let durationA = notesText.length * 0.5;
-    let challengGame=null; let solution=[]; let solvedIt=false;
-    if(challenge){
-      solution = ["C3","D3","E3","F3","G3","A3","B3","C4"];
-      if(notesText.toString()===solution.toString()){
-        solvedIt = true;
-        setSolvedC(true);
-        console.log(solvedIt , notesText.toString()===solution.toString());
-        challengGame = dateToday;  
-      }
-    }
-    let instructions = prompt("Any instructions to add?", "e.g. left-hand or daily challenge");
+    const solved = isChallenge && matchesSolution(notes, challenge.solution);
+    const roundedTimes = times.map((t) => Math.round(t * 1000) / 1000);
     const track = {
-      instructions: instructions,
-      notes: notesText,
-      songId: selectedProject,
-      notesPositions: notesPositions,
-      duration: durationA,
-      challengeGame: challengGame,
-      isChallenge: challenge,
-      solutionCg: solution,
-      solved: solvedIt
+      songId: Number(selectedProject),
+      instructions: instructions.trim() || (isChallenge ? "Daily challenge" : "Untitled track"),
+      notes,
+      times: roundedTimes,
+      notesPositions: notes.map(playbackPosition),
+      duration: roundedTimes[roundedTimes.length - 1] + DEFAULT_GAP,
+      isChallenge,
+      challengeGame: isChallenge ? challenge.date : null,
+      solutionCg: isChallenge ? challenge.solution : [],
+      solved,
     };
-    //console.log(track, notesPositions);
-    if (notesPositions.length === notesText.length) {
-      setTrack(track);
-      addNewTrackToProject(track);
-      setShowRecord(false);
-      setShowPlayback(true);
-      arr=[];
-    }
-  };
 
-  const selectProject = (id) => {
-    //console.log(id);
-    setSelectedProject(id);
-  };
-
-  const handleCheckChange = (e) => {
-    let checked = e.target.checked;
-    if(checked==true){
-      setChallenge(true);
-    }else{
-      setChallenge(false);
+    setSaving(true);
+    setSaveMessage(null);
+    try {
+      const { data } = await api.post("/tracks", track);
+      setSavedTrack(data);
+      setRecording(false);
+      resetRecording();
+      setSaveMessage(
+        isChallenge
+          ? solved
+            ? { type: "success", text: "Saved - and you solved today's challenge! 🎉" }
+            : { type: "info", text: "Saved. That wasn't quite the scale - give the challenge another go." }
+          : { type: "success", text: `Track saved to ${selectedSong?.title || "your song"}.` }
+      );
+    } catch (err) {
+      setSaveMessage({ type: "error", text: errorMessage(err, "Couldn't save the track.") });
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDelete = async (id) => {
-    console.log(id);
-    let result = [];
-    // change the link depending on the environment 
-    const url = remote + '/' + id;
-       try {
-        const res = await axios.delete(url);
-        if(res.status===200){
-          getProjectsWithParams().then(function (result) {
-            console.log(result.data);
-            setProjects(result.data);
-          });  
-        }
-      } catch (error) {
-        console.error(error);
-      }
-   }
-
-  async function getProjectsWithParams() {
-    const params = {userId: user.id};
+    if (!window.confirm("Delete this song and all its tracks?")) return;
     try {
-      // change the link depending on the environment 
-      return await axios({url: remote, 
-        method: 'get',
-        timeout: 8000,
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        params: params
-      })
-    } catch (error) {
-      console.error(error);
+      await api.delete(`/songs/${id}`);
+      if (String(selectedProject) === String(id)) setSelectedProject("");
+      loadProjects();
+    } catch (err) {
+      alert(errorMessage(err, "Couldn't delete the song."));
     }
-  }
+  };
 
-  const callback = () => {
-    getProjectsWithParams().then(function (result) {
-      console.log(result.data);
-      setProjects(result.data);
-    })
-  }
+  const [addingExamples, setAddingExamples] = useState(false);
+  const addExampleSongs = async () => {
+    setAddingExamples(true);
+    try {
+      await api.post("/starter-songs");
+      await loadProjects();
+    } catch (err) {
+      alert(errorMessage(err, "Couldn't add the example songs."));
+    } finally {
+      setAddingExamples(false);
+    }
+  };
+
+  const handleCreated = () => {
+    setShowCreate(false);
+    loadProjects();
+  };
 
   return (
-    <div className="profile-page">
-
-      {/* Main Content */}
-      <div className="main-content">
-        {/* Left Side: Piano */}
-        <div className="top-intro">
-        <div className="daily-challenge"> *Daily challenge { dateToday } : Record a C major scale (ascending) <br/>
-          <div style={{display: 'flex', flexDirection:'row'}}><h1>Welcome to your workspace </h1><img src={user.image}
-            alt="User profile image"
-            style={{ marginLeft: "15px", width: "50px", height: "50px", borderRadius: "50%" }}/></div>
-          Play on the piano, Record a track, Access Tutorials picked for you - all in one workspace<br/>
-          Don't know how do do the challenge? Watch a tutorial on the subject
-        </div>
-        </div>
-       
-
+    <div className="page profile-page">
+      <header className="page-header">
         <div>
-          <button
-            className="create-project"
-            style={{ width: "130px" }}
-            onClick={(e) => setShowTutorials(!showTutorials)}
-          >
-            {showTutorials?"Hide Tuts":"Show Tuts"}
+          <span className="eyebrow">{challenge.date}</span>
+          <h1>{greeting()}{firstName ? `, ${firstName}` : ""}</h1>
+          <p>Play, record and replay your practice - all in one place.</p>
+        </div>
+        <div className="row">
+          <button className="btn btn-secondary" onClick={() => setShowTutorials(!showTutorials)} aria-pressed={showTutorials}>
+            <VideoIcon width={18} height={18} /> {showTutorials ? "Hide tutorial" : "Tutorial"}
           </button>
-          <button
-            className="create-project"
-            style={{ width: "130px" }}
-            onClick={(e) => setShowProjects(!showProjects)}
-          >
-            {showProjects?"Hide Songs":"Show Songs"}
+          <button className="btn btn-primary create-project" onClick={() => setShowCreate(true)}>
+            <PlusIcon width={18} height={18} /> New song
           </button>
         </div>
+      </header>
 
+      <section className="challenge-banner daily-challenge">
+        <span className="challenge-icon"><TrophyIcon /></span>
+        <div>
+          <span className="eyebrow">Today&apos;s challenge</span>
+          <p className="challenge-title">{challenge.title}</p>
+          <p className="small">Press Record, tick &ldquo;Enter today&apos;s challenge&rdquo; and play the scale from the lower octave up.</p>
+        </div>
+      </section>
 
-        {showRecord && <div>{user.fullName} is currently Recording </div>}
+      <div className="workspace">
+        <div className="workspace-main stack">
+          {showTutorials && (
+            <section className="card tutorials">
+              <div className="card-header"><h2>Tutorial</h2></div>
+              <VideoTuts />
+            </section>
+          )}
 
-       <div className="workspace-layout" style={{display: 'flex', flexDirection: 'row'}}> 
-
-       {showTutorials && (
-          <div style={{marginRight: "15px"}}>
-            <VideoTuts />
-          </div>
-        )}
-
-        <div className="piano-container">
-          <h2>Virtual Piano</h2>
-          <div className="piano-keys">
-            {notes.map((key, index) => (
-              <div
-                key={index}
-                className={key.isBlack ? "black-key" : "white-key"}
-                onClick={() => playNote(key.note)}
-              >
-                {key.isBlack ? "" : key.note}
+          <section className={`card piano-container${recording ? " is-recording" : ""}`}>
+            <div className="card-header">
+              <div>
+                <h2>Piano</h2>
+                <p className="muted keyboard-tip">Click the keys or use your keyboard: Z to M is the lower octave, Q to U the upper one.</p>
               </div>
+              <div className="row record-controls">
+                <ProjectsSelect
+                  projects={projects}
+                  value={selectedProject}
+                  selectProject={(id) => {
+                    setSelectedProject(id);
+                    setRecording(false);
+                  }}
+                />
+                <button
+                  className={`btn ${recording ? "btn-secondary" : "btn-record"} record-button`}
+                  onClick={toggleRecording}
+                  disabled={!selectedProject}
+                  title={selectedProject ? "" : "Choose a song to record into"}
+                >
+                  {recording ? <><StopIcon width={16} height={16} /> Stop recording</> : <><RecordIcon width={16} height={16} /> Record</>}
+                </button>
+              </div>
+            </div>
+
+            <Piano onPlay={handlePlay} />
+
+            {recording && (
+              <div className="recorder recorded-section">
+                <div className="recorder-status">
+                  <span className="rec-dot" aria-hidden="true" /> Recording into <strong>{selectedSong?.title || "your song"}</strong>
+                </div>
+                <div className="note-strip recorded-display" aria-live="polite" data-notes={notes.join(" ")}>
+                  {notes.length ? notes.map((n, i) => <span className="note-chip" key={i}>{n}</span>) : <span className="muted small">Notes you play will appear here.</span>}
+                </div>
+                <div className="recorder-fields">
+                  <div className="field">
+                    <label htmlFor="track-instructions">Label <span className="muted">(optional)</span></label>
+                    <input id="track-instructions" className="input" type="text" placeholder="e.g. left hand, slowly" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+                  </div>
+                  <label className="checkbox">
+                    <input type="checkbox" checked={isChallenge} onChange={(e) => setIsChallenge(e.target.checked)} />
+                    Enter today&apos;s challenge
+                  </label>
+                </div>
+                <div className="row recorded-actions">
+                  <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+                  <button className="btn btn-ghost" onClick={resetRecording} disabled={saving || !notes.length}>Start over</button>
+                </div>
+              </div>
+            )}
+
+            {saveMessage && <p className={`alert alert-${saveMessage.type === "error" ? "error error-message" : saveMessage.type} save-message`}>{saveMessage.text}</p>}
+            {savedTrack && (
+              <div className="saved-track playback-controls">
+                <Playback track={savedTrack} onDelete={() => setSavedTrack(null)} />
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className="card workspace-songs contains-projects-list-ai">
+          <div className="card-header">
+            <div>
+              <h2>Your songs</h2>
+              <p className="muted">Open a song to see its tracks and play along.</p>
+            </div>
+          </div>
+          {loadError && <p className="alert error-message">{loadError}</p>}
+          {projects === null && <p className="muted">Loading…</p>}
+          {projects?.length === 0 && !loadError && (
+            <div className="empty-state">
+              <p>No songs yet. Create one, or start with a few examples.</p>
+              <button className="btn btn-secondary" onClick={addExampleSongs} disabled={addingExamples}>
+                {addingExamples ? "Adding…" : "Add example songs"}
+              </button>
+            </div>
+          )}
+          <ul className="song-list">
+            {projects?.map((project) => (
+              <SongRow key={project.id} id={project.id} image={project.image} title={project.title} description={project.description} handleDelete={handleDelete} />
             ))}
-          </div>
-          </div>
-
-          {showProjects && (
-          <div className="contains-projects-list-ai" >
-            <div style={{color:'white', padding: '10px'}}>
-              Your Existing Projects: Click on a song to go into edit and
-              playback mode
-            </div>
-
-            <div className="projects-list">
-             {projects?.map(project => 
-                  <ProjectCardAI key={project.id} id={project.id} image={project.image} title={project.title} description={project.description} handleDelete={handleDelete} /> 
-             )} 
-        </div>
-          </div>
-        )}
-
-        </div>
-        {/* Right Side: Recorded Section */}
-        {showRecord && (<div className="recorded-section">
-             <label> Select the checkbox if you wish to take part <br/> in the daily challenge with this recording
-                <input type="checkbox" name="challenge" onChange={e=>(handleCheckChange(e))}/>
-             </label><br/>
-             {(challenge===true) ? `Daily challenge ${ dateToday } : Record a C major scale (ascending)`: "" }
-            <h3>Recorded Melody</h3>
-            <textarea
-              style={{ maxHeight: "120px" }}
-              value={notesText}
-              className="recorded-display"
-              readOnly
-            ></textarea>
-            <button onClick={save}>Save</button>
-          </div>
-        )}
-      
-     
+          </ul>
+        </aside>
       </div>
 
-      {showCreate && <CreateProject userId={user.id} callback={callback}/>}
-
-      <div className="spacer"></div>
-
-      {/* Bottom Player */}
-      <div className="bottom-player">
-        <button
-          className="create-project"
-          style={{ width: "130px" }}
-          onClick={createProject}
-        >
-          {showCreate ? "Return" : "Create New"}
-        </button>
-        {!selectedProject && <label>Start a recording for any of your projects(songs)</label>}
-        <ProjectsSelect
-          projects={projects}
-          selectProject={selectProject}    
-        />
-        {selectedProject && (
-          <div>
-            <button className="record-button" onClick={handleRecord}>
-              Record
-            </button>
-            <div className="playback-controls">
-              {showPlayback && <div><Playback playSong={track} /><button onClick={e=>setShowPlayback(!showPlayback)}>Close</button></div>}
-            </div>
-          </div>
-        )}
-      </div>
+      {showCreate && <CreateProject onCreated={handleCreated} onClose={() => setShowCreate(false)} />}
     </div>
   );
 }

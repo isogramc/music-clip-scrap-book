@@ -1,64 +1,59 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import { useState } from "react";
+import api, { errorMessage } from "../services/api";
 
-function EditProject({songId, title, description, image, duration, genre}){
-    console.log(songId, title, description, image, duration, genre);
+function EditProject({ song, onSaved, onCancel }) {
+  const [formData, setFormData] = useState({
+    title: song.title ?? "",
+    description: song.description ?? "",
+    image: song.image ?? "",
+    genre: song.genre ?? "",
+  });
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-    // this is the link to the LIVE SERVER
-    const remote = `${import.meta.env.VITE_APP_API_URL}/songs/${songId}`;
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
-    const navigate = useNavigate();
-
-    const [formData, setFormData] = useState({
-        title: title,
-        description: description,
-        image: image,
-        duration: duration,
-        genre: genre
-    });
-     
-
-     const create = (e) => {
-        e.preventDefault();
-
-        makePost(formData);
-        
-        navigate('/profile-keys/'+songId);
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api.patch(`/songs/${song.id}`, formData);
+      onSaved(data);
+    } catch (err) {
+      setError(errorMessage(err, "Couldn't save your changes."));
+    } finally {
+      setSaving(false);
     }
+  };
 
-
-    const makePost = async (data) => {
-        await axios.put(remote, data).then(function (response) {
-            console.log(response);
-        }).catch(function (error) {
-            console.log(error);
-        });
-    }
-
-
-    const handleChange = (e) => {
-        let name = e.target.name;
-        let value = e.target.value;
-        setFormData({
-            ...formData,
-            [name]: value
-        });
-    }
-
-    return (
-        <form onSubmit={create} className="edit-form">
-            <label htmlFor="title" className="cp-label">Title</label>
-            <input name="title" type="text" value={formData.title} onChange={handleChange} className="cp-input"/>
-            <label htmlFor="description" className="cp-label">Description</label>
-            <input name="description" type="text" value={formData.description} onChange={handleChange} className="cp-input"/>
-            {/* "image": "https://hdqwalls.com/wallpapers/sunset-beach-cp.jpg" */}
-            <label htmlFor="image" className="cp-label">Image</label>
-            <input name="image" type="text" value={formData.image} onChange={handleChange} className="cp-input"/>
-            <label htmlFor="genre" className="cp-label">Genre</label>
-            <input name="genre" type="text" value={formData.genre} onChange={handleChange} className="cp-input"/>
-            <input type="submit" value="Edit"/>
-        </form>
-    )
+  return (
+    <form onSubmit={save} className="card edit-form">
+      <h2>Edit song</h2>
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="ep-title">Title</label>
+          <input id="ep-title" name="title" className="input" value={formData.title} onChange={handleChange} required />
+        </div>
+        <div className="field">
+          <label htmlFor="ep-genre">Genre</label>
+          <input id="ep-genre" name="genre" className="input" value={formData.genre} onChange={handleChange} />
+        </div>
+        <div className="field">
+          <label htmlFor="ep-description">Description</label>
+          <input id="ep-description" name="description" className="input" value={formData.description} onChange={handleChange} />
+        </div>
+        <div className="field">
+          <label htmlFor="ep-image">Cover image link</label>
+          <input id="ep-image" name="image" type="url" className="input" value={formData.image} onChange={handleChange} placeholder="https://…" />
+        </div>
+      </div>
+      {error && <p className="alert error-message">{error}</p>}
+      <div className="row form-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
 }
-export default EditProject
+export default EditProject;

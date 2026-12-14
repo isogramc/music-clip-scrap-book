@@ -1,54 +1,39 @@
-import { useNavigate } from "react-router";
+import { Link } from "react-router";
 import './styles/AboutPage.css';
 
 function AboutPage() {
-  const navigate = useNavigate();
-  const goBack = () => navigate("/");
   return (
-    <div
-      style={{ display: "flex", flexDirection: "column", textAlign: "center" }}
-    >
-      <div className="about-page">
-        <div>
-          <h1>Iron Project:</h1>
-          <p>
-            The Piano Tutor App aims to provide users with a platform for
-            learning piano through interactive features, sharing and musical
-            "play-alongs". By integrating with a web audio framework, users can
-            experience a responsive and engaging learning environment.
-          </p>
+    <div className="page about-page">
+      <article className="prose">
+        <span className="eyebrow">About</span>
+        <h1>About Piano Diary</h1>
+        <p className="lead">
+          Piano Diary gives you a place to learn piano through interactive features, sharing and musical
+          &quot;play-alongs&quot;. Built on a web audio framework, it offers a responsive and engaging way to practise
+          right in your browser.
+        </p>
 
-          <div>
-        <iframe
-          src="https://prezi.com/p/embed/mY6IVXCcNhuXQYL3ZXEM/"
-          id="iframe_container"
-          frameborder="0"
-          webkitallowfullscreen=""
-          mozallowfullscreen=""
-          allowfullscreen=""
-          allow="autoplay; fullscreen"
-          height="315"
-          width="560"
-        ></iframe>
-      </div>
-          <h2>Iron Team:</h2>
-          <p>
-            Trix and Paulo are two aspiring developers at the beginning of their
-            journey in the tech world.
-          </p>
-
-          <p>
-            With creativity as their driving force, they are passionate about
-            coding and constantly seeking opportunities to learn and grow.
-            Together, they share a vision of building a bright and successful
-            future as innovative and impactful developers.
-          </p>
+        <div className="embed card">
+          <iframe
+            src="https://prezi.com/p/embed/mY6IVXCcNhuXQYL3ZXEM/"
+            title="Piano Diary presentation"
+            frameBorder="0"
+            allowFullScreen
+            allow="autoplay; fullscreen"
+          ></iframe>
         </div>
-        <div >
-        <button onClick={goBack} style={{ width: "120px" }}>&lt; Back</button>
-      </div>
-       </div>
-     
+
+        <h2>The team</h2>
+        <p>
+          Trix and Paulo are two aspiring developers at the beginning of their journey in the tech world.
+        </p>
+        <p>
+          With creativity as their driving force, they are passionate about coding and constantly seeking
+          opportunities to learn and grow. Together, they share a vision of building a bright and successful
+          future as innovative and impactful developers.
+        </p>
+        <Link to="/contact" className="btn btn-secondary">Meet the team</Link>
+      </article>
     </div>
   );
 }

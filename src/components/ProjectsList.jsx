@@ -1,49 +1,28 @@
 import { useEffect, useState } from "react"
-import { Link } from "react-router"; 
-import { useNavigate } from "react-router-dom";
-import axios from "axios"
-import ProjectCardDisplay from "./ProjectCardDisplay";
+import api, { errorMessage } from "../services/api";
+import SongCard from "./SongCard";
 
-function ProjectsList(){
+// Songs from everyone, shown on the landing page.
+function ProjectsList({ limit = 8 }) {
+  const [projects, setProjects] = useState(null);
+  const [error, setError] = useState("");
 
-    const navigate = useNavigate();
-    const [projects, setProjects] = useState([]);
+  useEffect(() => {
+    api.get("/songs", { params: { _sort: "id", _order: "desc", _limit: limit } })
+      .then(({ data }) => setProjects(data))
+      .catch((err) => setError(errorMessage(err, "Couldn't load songs.")));
+  }, [limit]);
 
-     // this is the link to the LIVE SERVER
-     const remote = `${import.meta.env.VITE_APP_API_URL}/songs`;
+  if (error) return <p className="alert error-message">{error}</p>;
+  if (!projects) return <p className="muted">Loading songs…</p>;
+  if (!projects.length) return <p className="muted">No songs yet - be the first.</p>;
 
-    async function getProjects() {
-        try { 
-          return await axios({url: remote, 
-            method: 'get',
-            timeout: 8000,
-            headers: {
-                'Content-Type': 'application/json',
-            }
-          })
-        } catch (error) {
-          console.error(error);
-        }
-      }
-
-      useEffect(() => {
-          getProjects().then(function (result) {
-            //console.log(result.data);
-            setProjects(result.data);
-          })
-      }, []);
-
-    if(!projects){
-        return <div>...Loading</div>
-    }
-
-      return (
-        <div className="projects-list">
-          {projects?.map(project => 
-            <ProjectCardDisplay key={project.id} id={project.id} image={project.image} title={project.title} description={project.description} />
-          )} 
-        </div>
-      )
-   
+  return (
+    <div className="song-grid">
+      {projects.map((project) => (
+        <SongCard key={project.id} image={project.image} title={project.title} description={project.description} genre={project.genre} />
+      ))}
+    </div>
+  );
 }
 export default ProjectsList

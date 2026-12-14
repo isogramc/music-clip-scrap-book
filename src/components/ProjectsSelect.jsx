@@ -1,28 +1,18 @@
-import { useEffect, useState } from "react"
-import axios from "axios"
-import './../App.css'
-
-function ProjectsSelect({projects, selectProject}){
-    const [selectedProject, setSelectedProject] = useState("");
-
-    if(projects.length===0){
-        return <div>...Loading</div>
-    }
-
-    const handleChange=(e)=>{
-      let id = e.target.value;
-      selectProject(id);
-    }
-
-    return (
-        <div className="projects-list-opt">
-          <select name="project-select-opt" onChange={e=>handleChange(e)}>
-              <option value="">Select project</option>
-             {projects.map(project => 
-                <option key={project.id} value={project.id}>{project.title}</option>
-             )} 
-          </select>
-        </div>
-    )
+function ProjectsSelect({ projects, value, selectProject }) {
+  if (!projects?.length) return null;
+  return (
+    <select
+      className="select project-select"
+      name="project-select-opt"
+      aria-label="Song to record into"
+      value={value}
+      onChange={(e) => selectProject(e.target.value)}
+    >
+      <option value="">Choose a song…</option>
+      {projects.map((project) => (
+        <option key={project.id} value={project.id}>{project.title || "Untitled song"}</option>
+      ))}
+    </select>
+  );
 }
-export default ProjectsSelect
+export default ProjectsSelect;

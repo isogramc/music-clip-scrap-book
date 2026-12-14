@@ -1,102 +1,75 @@
-import { useEffect, useState, useRef } from "react"
-import * as Tone from "tone";
-import songfile from './../assets/soundfile.svg'
-import play from './../assets/play.svg'
-import stop from './../assets/stop.svg'
+import { useEffect, useRef, useState } from "react";
+import api, { errorMessage } from "../services/api";
+import { playTrack, stopPlayback } from "../music/piano";
+import { trackTitle, trackLength } from "../music/tracks";
+import { PlayIcon, StopIcon, TrashIcon } from "./Icons";
 
-function Playback({ playSong }){
-   
-    const samplerA = new Tone.Sampler({
-        urls: {
-            "C4": "C4.mp3",
-            "D#4": "Ds4.mp3",
-            "F#4": "Fs4.mp3",
-            "A4": "A4.mp3",
-        },
-        release: 1,
-        baseUrl: "https://tonejs.github.io/audio/salamander/",
-    }).toDestination();
+// Play / stop / delete controls for one recorded track.
+function Playback({ track, onDelete, onSelect, selected = false, showTitle = true }) {
+  const [playing, setPlaying] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const playingRef = useRef(false);
+  playingRef.current = playing;
 
-    const playRef = useRef(null);
-    const [song, setSong] = useState([]);
-    const [challengeSolved, setChallengeSolved]=useState(false);
+  // Stop the sound if this player disappears while it is playing.
+  useEffect(() => () => { if (playingRef.current) stopPlayback(); }, []);
 
-    useEffect(() => {
-        if(playSong?.notes?.length>0){
-            console.log(playSong);
-            setSong(playSong);
-        }
+  if (!track?.notes?.length) return null;
 
-        if(playSong?.isChallenge&&playSong.solved){
-            setChallengeSolved("Solved");
-        }
+  const handlePlay = async () => {
+    setPlaying(true);
+    await playTrack(track, { onEnd: () => setPlaying(false) });
+  };
 
-        const play = playRef.current;
+  const handleDelete = async () => {
+    if (!window.confirm("Delete this track?")) return;
+    setDeleting(true);
+    try {
+      if (playing) stopPlayback();
+      await api.delete(`/tracks/${track.id}`);
+      onDelete?.(track.id);
+    } catch (err) {
+      alert(errorMessage(err, "Couldn't delete the track."));
+      setDeleting(false);
+    }
+  };
 
-        if (play) {
-            play.addEventListener('click', handleClick);
-        }
-
-        // Cleanup event listener when the component unmounts
-        return () => {
-            if (play) {
-                play.removeEventListener('click', handleClick);
-            }
-        };
-    })
-
-    async function handleClick () {
-        const now = Tone.now();
-        let noteLength = 0;
-        //console.log(song.notes);
-        //console.log(song.instructions);
-        if(song.notes?.length>0){
-            for(let i=0; i<song.notes.length; i++){
-                //console.log(song.notes[i]);
-                 //play a note every quarter-note in succession
-                samplerA.triggerAttackRelease(song.notes[i], "8n", now + noteLength);
-                noteLength += 0.5;
-            }
-        }
-        // still testing with loops: example here
-        // const loopA = new Tone.Loop((time) => {
-        // }, "4n").start(0);
-      
-        await Tone.getTransport().start();
-        // tone can also ramp up your bpm e.g. to 800 bpm over 10 seconds
-        // Tone.getTransport().bpm.rampTo(800, 10);
-  }
-
-  const handleStop = () => {
-    Tone.getTransport().stop();
-  }
-
-  if(playSong?.notes?.length===0){
-    return <div> ...Loading </div>
-  }
-
-  const handleDelete = (e) => {
-    e.preventDefault();
-    console.log("deleting", playSong.id);
-    `TODO: handle delete track `
-  }
-
-    return (
-    <div style={{display: 'flex', flexDirection: "column", justifyItems: 'center', padding: "5px"}}>
-        <h3>{playSong.isChallenge?playSong.challengeGame+": "+challengeSolved:playSong.instructions}</h3>
-        <div style={{textAlign:"center"}}><img src={songfile} alt="soundfile" style={{width: '55px'}}/></div>
-        <div style={{display: "flex", justifySelf: 'center', alignItems: "center"}}>
-            <button style={{borderRadius: "50%", width: "50px", height: '50px', margin:0, padding:0}} ref={playRef}>
-                <img style={{width: "50px", height: '50px', marginLeft: "-1px", marginTop: "-1px"}} src={play} alt="play"/>
-            </button>
-            <button style={{borderRadius: "50%", width: "50px", height: '50px', margin:0, padding:"10px"}} onClick={handleStop}>
-                <img style={{width: "40px", height: "40px", marginLeft: "-6px", marginTop: "-6px"}} src={stop} alt="stop"/>
-            </button>
-            <button style={{borderRadius: "50%", width: "50px", height: '50px', margin:0, padding:"5px"}} onClick={handleStop}>
-                <div onClick={handleDelete} style={{color: 'red', borderRadius: "50%", border: "3px solid white",  width: "25px", height: '25px', padding: "4px", lineHeight: 0.8, fontSize: "25px"}}>x</div>
-            </button>
+  return (
+    <div className="playback">
+      {showTitle && onSelect && (
+        <button type="button" className="playback-info track-select" onClick={() => onSelect(track)} aria-pressed={selected}>
+          <span className="playback-title">{trackTitle(track)}</span>
+          <span className="playback-meta">
+            {trackLength(track)}
+            {track.isChallenge && (
+              <span className={`badge ${track.solved ? "badge-success" : "badge-ribbon"}`}>{track.solved ? "Solved" : "Not solved"}</span>
+            )}
+            {selected && <span className="badge badge-accent">In play-along</span>}
+          </span>
+        </button>
+      )}
+      {showTitle && !onSelect && (
+        <div className="playback-info">
+          <span className="playback-title">{trackTitle(track)}</span>
+          <span className="playback-meta">
+            {trackLength(track)}
+            {track.isChallenge && (
+              <span className={`badge ${track.solved ? "badge-success" : "badge-ribbon"}`}>{track.solved ? "Solved" : "Not solved"}</span>
+            )}
+          </span>
         </div>
+      )}
+      <div className="playback-buttons">
+        {playing ? (
+          <button className="icon-btn primary" onClick={stopPlayback} aria-label="Stop"><StopIcon width={16} height={16} /></button>
+        ) : (
+          <button className="icon-btn primary" onClick={handlePlay} aria-label="Play"><PlayIcon width={16} height={16} /></button>
+        )}
+        <button className="icon-btn danger" onClick={handleDelete} disabled={deleting} aria-label="Delete track" title="Delete track">
+          <TrashIcon width={17} height={17} />
+        </button>
+      </div>
     </div>
-    )
+  );
 }
 export default Playback

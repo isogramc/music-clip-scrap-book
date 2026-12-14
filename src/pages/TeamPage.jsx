@@ -1,87 +1,44 @@
-import { useNavigate } from "react-router";
 import './styles/AboutPage.css'
 
-function TeamPage(){
-    const navigate = useNavigate();
-    const goBack = () => navigate('/');
-    return (
-      <div className="about-page">
-        <div style={{  overflow: "hidden", width: '100%', display: 'flex', justifyContent: 'center' }}>
-          <div
-            style={{
-              height: "500px",
-              width: "470px",
-              overflow: "hidden",
-              paddingBottom: "60px",
-              marginTop: "-100px",
-              marginLeft: "-30px",
-            }}
-          >
-           <p align="center"> <iframe
-              style={{
-                overflowY: "hidden",
-                display: "block",
-                textAlign: "center",
-              }}
-              src="https://prezi.com/i/g5a4cfbig_wu/"
-              id="iframe_container"
-              frameborder="0"
-              webkitallowfullscreen=""
-              mozallowfullscreen=""
-              allowfullscreen=""
-              allow="autoplay; fullscreen"
-              height="580"
-              width="560"
-              scrolling="no"
-            ></iframe></p>
-          </div>
-        </div>
-       
-        <div className="about-wrapper2">
-        <h1>Find us:</h1>
+const TEAM = [
+  { name: "Paulo Prado", github: "https://github.com/paulroar", linkedin: "https://www.linkedin.com/in/paulo-prado-a2a37157/" },
+  { name: "Trix Mostert", github: "https://github.com/isogramc", linkedin: "https://www.linkedin.com/in/trixmostert/" },
+];
+
+function TeamPage() {
+  return (
+    <div className="page about-page">
+      <div className="prose">
+        <span className="eyebrow">Team</span>
+        <h1>The people behind Piano Diary</h1>
+        <p className="lead">We&apos;d love to hear from you - find us on GitHub or LinkedIn.</p>
+
         <div className="team-links">
-          <div className="team-member">
-            <h2>Paulo</h2>
-            <a
-              href="https://github.com/paulroar"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://www.linkedin.com/in/paulo-prado-a2a37157/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              LinkedIn
-            </a>
-          </div>
-          <div className="team-member">
-            <h2>Trix Mostert</h2>
-            <a
-              href="https://github.com/isogramc"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://www.linkedin.com/in/trixmostert/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              LinkedIn
-            </a>
-          </div>
+          {TEAM.map((member) => (
+            <div className="card team-member" key={member.name}>
+              <span className="team-initials" aria-hidden="true">{member.name.split(" ").map((w) => w[0]).join("")}</span>
+              <h2>{member.name}</h2>
+              <div className="row">
+                <a className="btn btn-secondary btn-sm" href={member.github} target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a className="btn btn-secondary btn-sm" href={member.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+              </div>
+            </div>
+          ))}
         </div>
 
-          <button onClick={goBack} style={{ width: "120px", marginTop: '30px' }}>
-            &lt; Back
-          </button>
-          </div>
+        <div className="embed card">
+          <iframe
+            src="https://prezi.com/i/g5a4cfbig_wu/"
+            title="Team presentation"
+            frameBorder="0"
+            allowFullScreen
+            allow="autoplay; fullscreen"
+            scrolling="no"
+          ></iframe>
+        </div>
       </div>
-    );
+    </div>
+  );
 }
 
 export default TeamPage

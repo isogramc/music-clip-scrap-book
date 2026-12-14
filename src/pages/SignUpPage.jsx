@@ -1,117 +1,67 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { useAuth } from '../context/auth.context';
+import { errorMessage } from '../services/api';
+import FallbackImage from '../components/FallbackImage';
+import defaultAvatar from '../assets/default-avatar.svg';
 import './styles/SignUpPage.css';
-import sha256 from 'crypto-js/sha256';
-import hmacSHA512 from 'crypto-js/hmac-sha512';
-import Base64 from 'crypto-js/enc-base64';
 
-function SignUpPage() {
+const MIN_PASSWORD_LENGTH = 6;
+
+function SignUpPage({ onLogin }) {
+  const { signup } = useAuth();
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState('');
-  const [image, setImage] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
-  const remote = `${import.meta.env.VITE_APP_API_URL}/users`;
-
-  useEffect(() => {
-    if (email) {
-      setAvatarUrl(`https://robohash.org/${encodeURIComponent(email)}.png?size=200x200`);
-    }
-  }, [email]);
-
-  function stringToHex(str) {
-    let hex = '';
-    for (let i = 0; i < str.length; i++) {
-        const charCode = str.charCodeAt(i);
-        const hexValue = charCode.toString(16);
-        hex += hexValue.padStart(2, '0');
-    }
-    return hex;
-}
+  const avatarUrl = email ? `https://robohash.org/${encodeURIComponent(email)}.png?size=200x200` : '';
 
   const handleSignUp = async (e) => {
     e.preventDefault();
     setError('');
-    setSuccess('');
-    
+    setSubmitting(true);
     try {
-      // Check if the user already exists
-      const response = await axios.get(remote);
-      const userExists = response.data.find((user) => user.email === email);
-
-      if (userExists) {
-        setError('User with this email already exists.');
-        return;
-      }
-
-      //const hashDigest = stringToHex(password + "1994ilovechocolate");
-
-      // Create new user object
-      const newUser = {
-        email,
-        fullName,
-        image: avatarUrl, 
-        password,
-      };
-
-      // Post request new user to the backend
-      await axios.post(remote, newUser);
-      setSuccess('Account created successfully! Redirecting to login page...');
-
-      // Redirect to home after 2 seconds
-      setTimeout(() => navigate('/'), 2000);
+      await signup({ email, fullName, password, image: avatarUrl });
+      navigate('/profile');
     } catch (err) {
-      setError('Error creating account. Please try again.');
+      setError(errorMessage(err, 'Error creating account. Please try again.'));
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="signup-page">
-      <h1>Sign Up</h1>
-      <form onSubmit={handleSignUp} className="signup-form">
-      {avatarUrl && (
-        <div className="avatar-preview">
-          <img src={avatarUrl} alt="Avatar Preview"/>
+    <div className="page auth-page signup-page">
+      <div className="card auth-card">
+        <div className="auth-card-header">
+          <FallbackImage src={avatarUrl} fallback={defaultAvatar} className="avatar avatar-lg" />
+          <div>
+            <h1>Start your Piano Diary</h1>
+            <p>Your account comes with three example songs to explore.</p>
+          </div>
         </div>
-      )}
-        <input
-          type="email"
-          placeholder="Enter Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          type="text"
-          placeholder="Full Name"
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          required
-        />
-         <input
-          type="text"
-          placeholder="Image"
-          value={image}
-          onChange={(e) => setImage(e.target.value)}
-          hidden
-        />
-        <input
-          type="password"
-          placeholder="Enter Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        <button type="submit">Sign Up</button>
-      </form>
-
-      {error && <p className="error-message">{error}</p>}
-      {success && <p className="success-message">{success}</p>}
+        <form onSubmit={handleSignUp} className="auth-form signup-form">
+          <div className="field">
+            <label htmlFor="su-name">Name</label>
+            <input id="su-name" className="input" type="text" placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required />
+          </div>
+          <div className="field">
+            <label htmlFor="su-email">Email</label>
+            <input id="su-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          </div>
+          <div className="field">
+            <label htmlFor="su-password">Password</label>
+            <input id="su-password" className="input" type="password" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} value={password} onChange={(e) => setPassword(e.target.value)} minLength={MIN_PASSWORD_LENGTH} autoComplete="new-password" required />
+          </div>
+          {error && <p className="alert error-message">{error}</p>}
+          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
+            {submitting ? 'Creating account…' : 'Create account'}
+          </button>
+        </form>
+        <p className="modal-footer">Already have an account? <button type="button" className="link-button" onClick={onLogin}>Log in</button></p>
+      </div>
     </div>
   );
 }

@@ -1,93 +1,100 @@
-import PlaybackKeyboard from './../components/PlaybackKeyboard'
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import PlaybackKeyboard from '../components/PlaybackKeyboard'
 import EditProject from '../components/EditProject'
-import './styles/ProfilePageKeys.css'
-import { useEffect, useState, useContext } from 'react'
-import axios from 'axios'
-import { useParams, useLocation } from 'react-router'
 import SelectableList from '../components/SelectableList'
-import { useNavigate } from "react-router-dom";
-import LoginContext from "../context/LoginContext";
-import ProjectCardDisplay from '../components/ProjectCardDisplay'
+import FallbackImage from '../components/FallbackImage'
+import { BackIcon, EditIcon } from '../components/Icons'
+import defaultSong from '../assets/default-song.svg'
+import api, { errorMessage } from '../services/api'
+import { getPiano } from '../music/piano'
+import './styles/ProfilePageKeys.css'
 
-function ProfilePageKeys({setShowLogin}){
+const trackCountText = (count) => (count === 0 ? 'no tracks' : count === 1 ? '1 track' : `${count} tracks`);
 
-  const user = useContext(LoginContext);
+function ProfilePageKeys() {
+  const { songId } = useParams();
 
-  console.log(JSON.stringify(user));
+  const [song, setSong] = useState(null);
+  const [tracks, setTracks] = useState([]);
+  const [error, setError] = useState('');
+  const [showEdit, setShowEdit] = useState(false);
+  const [selectedTrack, setSelectedTrack] = useState(null);
 
-    const [currentUser, setCurrentUser] = useState(user?.id);
-    const [song, setSong] = useState({});
-    const [tracks, setTracks] = useState([]);
-    const [showEdit, setShowEdit] = useState(false);
-    const [showTracks, setShowTracks] = useState(false);
-    const [selectedTrack, setSelectedTrack] = useState(null);
-    const [updateSelection, setupdateSelection] = useState(0);
+  useEffect(() => {
+    getPiano();
+    Promise.all([api.get(`/songs/${songId}`), api.get('/tracks', { params: { songId } })])
+      .then(([songRes, tracksRes]) => {
+        setSong(songRes.data);
+        setTracks(tracksRes.data);
+        setSelectedTrack(tracksRes.data[0] ?? null);
+      })
+      .catch((err) => setError(errorMessage(err, "Couldn't load this song.")));
+  }, [songId]);
 
-    const {songId} = useParams();
-    //console.log(songId);
+  const handleSaved = (updated) => {
+    setSong(updated);
+    setShowEdit(false);
+  };
 
-    const navigate = useNavigate();
-    
-    useEffect(()=>{   
-      if(!user.loggedIn){
-        navigate("/");
-        setShowLogin(true);
-      }
+  const handleTrackDeleted = (id) => {
+    const remaining = tracks.filter((t) => t.id !== id);
+    setTracks(remaining);
+    if (selectedTrack?.id === id) setSelectedTrack(remaining[0] ?? null);
+  };
 
-      setCurrentUser(user.id);
+  const backLink = (
+    <Link to="/profile" className="btn btn-ghost back-link"><BackIcon width={18} height={18} /> Practice room</Link>
+  );
 
-        getSongFile().then(function (result) {
-            setSong(result[0].data);
-            setTracks(result[1].data);
-            setSelectedTrack(result[1].data[updateSelection]);
-        });  
-    }, []);
-
-
-     // this is the link to the LIVE SERVER AND get tracks for song > baseUrl/songId?_embed=tracks
-     const remote = `${import.meta.env.VITE_APP_API_URL}/songs/${songId}`;
-     const remote2 = `${import.meta.env.VITE_APP_API_URL}/tracks`;
- 
-     async function getSongFile() {
-         //console.log("has embed", paramsx.has("_embed")); // true
-         const params = {"songId": songId};
-         try {
-           // change the link depending on the environment 
-           const p1 = await axios.get(remote);
-           const p2 = await axios.get(remote2, {
-            params: params
-          });
-           return Promise.all([p1, p2])
-         } catch (error) {
-           console.error(error);
-         }
-       }
-
-       const handleSelected = (track) => {
-          console.log("handleSelect", track);
-          setSelectedTrack(track);  
-       }
-
+  if (error) {
     return (
-        <div style={{width: '100%'}}>
-            <div style={{position: 'absolute', width: '100%', textAlign: "center"}}>{user.fullName}'s Playback and edit page</div>
-            <div style={{display: 'flex', justifyContent: 'center', width: '100%', backgroundColor: 'rgb(7, 77, 120)'}}>
-              <ProjectCardDisplay id={song.id} image={song.image} title={song.title} description={song.description} genre={song.genre}/>
-            </div>
-            <h3 style={{justifySelf: 'center'}}>You have recorded {tracks?.length>0?(tracks.length>1?tracks.length:"1 track"):"no tracks"} for {song.title}</h3>
-            <div className='menu-group'>
-              <button className={"btn-menu"} onClick={e=>setShowEdit(!showEdit)}>{showEdit?"Hide Edit":"Edit Song"}</button>
-              <button className={"btn-menu"} onClick={e=>setShowTracks(!showTracks)}>{showTracks?"Hide Tracks":"View Tracks"}</button>
-              <button className={"btn-menu"} onClick={e=>navigate('/profile', { state: {currentUser: currentUser}})}>Go Back</button>
-            </div>
-              {showEdit && <EditProject songId={song.id}  title={song.title} description={song.description} image={song.image} duration={song.duration} genre={song.genre} />}
-            <div className={"track-list"}>
-              {showTracks && <SelectableList tracks={tracks} handleSelected={handleSelected}/>}   
-            </div>
-            <PlaybackKeyboard track={selectedTrack}/>
-            <div className='spacer'></div>
+      <div className="page">
+        {backLink}
+        <p className="alert error-message">{error}</p>
+      </div>
+    );
+  }
+  if (!song) return <div className="page"><p className="muted">Loading…</p></div>;
+
+  return (
+    <div className="page song-page">
+      {backLink}
+
+      <header className="song-hero card song-banner">
+        <FallbackImage src={song.image} fallback={defaultSong} className="song-hero-cover" />
+        <div className="song-hero-text">
+          <span className="eyebrow">Song</span>
+          <h1>{song.title || 'Untitled song'}</h1>
+          {song.description && <p>{song.description}</p>}
+          <div className="row">
+            {song.genre && <span className="badge">{song.genre}</span>}
+            <span className="small muted track-count">You have recorded {trackCountText(tracks.length)} for {song.title}</span>
+          </div>
         </div>
-    )
+        {!showEdit && (
+          <button className="btn btn-secondary song-hero-edit" onClick={() => setShowEdit(true)}>
+            <EditIcon width={17} height={17} /> Edit song
+          </button>
+        )}
+      </header>
+
+      {showEdit && <EditProject song={song} onSaved={handleSaved} onCancel={() => setShowEdit(false)} />}
+
+      <div className="song-layout">
+        <section className="card tracks-card">
+          <div className="card-header">
+            <div>
+              <h2>Tracks</h2>
+              <p className="muted">Click a track to load it into the play-along.</p>
+            </div>
+          </div>
+          <SelectableList tracks={tracks} selectedId={selectedTrack?.id} handleSelected={setSelectedTrack} onDelete={handleTrackDeleted} />
+        </section>
+        <PlaybackKeyboard track={selectedTrack} />
+      </div>
+    </div>
+  );
 }
 
 export default ProfilePageKeys
